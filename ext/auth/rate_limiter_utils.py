@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from flask import request, g, current_app as app
 from ext.app.decorators import _require_token, _require_client_access_token
-from ext.scf import RATE_LIMITER_PENALTY_TIERS, RATE_LIMITER_MAX_STRIKES, RATE_LIMITER_CLAMPED_RESOURCES, RATE_LIMITER_DEFAULT_HIGH_LIMIT
+from ext.scf import RATE_LIMITER_PENALTY_TIERS, RATE_LIMITER_MAX_STRIKES, RATE_LIMITER_CLAMPED_RESOURCES, RATE_LIMITER_DEFAULT_HIGH_LIMIT, RATE_LIMITER_WHITELISTED_PERSONS
 from pymongo import ReturnDocument
 
 _indexes_initialized = False
@@ -61,8 +61,12 @@ def get_rate_limit_key():
 def is_exempt_user():
     """Return True if the authenticated user is a client with valid token"""
     person_id = getattr(g, 'id', None)
+
     if person_id is None:
         return False
+
+    if int(person_id) in RATE_LIMITER_WHITELISTED_PERSONS:
+        return True
 
     try:
         return int(person_id) < 0
