@@ -30,34 +30,34 @@ Files = Blueprint('Custom files resource', __name__, )
 
 
 @Files.route("/<objectid:file_id>", methods=['GET'])
-@require_token()
+# @require_token()
 def process_request(file_id):
     """ This is the router for processing
     """
 
-    # if has_permission(): - use require_token insted
-    col = app.data.driver.db['files']
-    file = col.find_one({'_id': ObjectId(file_id)})
+    if has_permission():
+        col = app.data.driver.db['files']
+        file = col.find_one({'_id': ObjectId(file_id)})
 
-    if not file:
-        return eve_abort(404, 'No file found')
-
-    if 'observations' in file.get('ref', ''):
-        if has_obsreg_file_permission(file['_id'], file['ref_id'], file.get('activity', 'fallskjerm'), 'read') is False:
-            return eve_abort(403, 'You do not have permission to access this file')
-
-    try:
-        grid_fs = GridFS(app.data.driver.db)
-        if not grid_fs.exists(_id=file['file']):
+        if not file:
             return eve_abort(404, 'No file found')
 
-        stream = grid_fs.get_last_version(_id=file['file'])
+        if 'observations' in file.get('ref', ''):
+            if has_obsreg_file_permission(file['_id'], file['ref_id'], file.get('activity', 'fallskjerm'), 'read') is False:
+                return eve_abort(403, 'You do not have permission to access this file')
 
-        response = make_response(stream.read())
-        response.mimetype = stream.content_type
-        return response
-    except NoFile:
-        return eve_abort(404, 'No file found')
+        try:
+            grid_fs = GridFS(app.data.driver.db)
+            if not grid_fs.exists(_id=file['file']):
+                return eve_abort(404, 'No file found')
+
+            stream = grid_fs.get_last_version(_id=file['file'])
+
+            response = make_response(stream.read())
+            response.mimetype = stream.content_type
+            return response
+        except NoFile:
+            return eve_abort(404, 'No file found')
 
     return eve_abort(500, 'Internal processing error')
 
