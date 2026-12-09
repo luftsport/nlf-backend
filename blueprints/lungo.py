@@ -8,7 +8,7 @@
 import datetime
 
 from flask import Blueprint, request, current_app as app, g, abort
-from ext.scf import LUNGO_HEADERS, LUNGO_URL, LUNGO_ADDRESS
+from ext.scf import LUNGO_HEADERS, LUNGO_URL, RATE_LIMITER_WHITELISTED_PERSONS
 from ext.app.eve_helper import eve_response, eve_abort
 from ext.app.decorators import require_token, require_client_access_token
 from ext.auth.anonymizer import anonymize_ors
@@ -573,5 +573,107 @@ def reverse_get_e5x_choice():
 
     except Exception as e:
         app.logger.exception('Error fetching choices')
+
+    return abort(500)
+
+
+@Lungo.route("/obsreg/oplog", methods=['GET'])
+@require_client_access_token()
+def reverse_get_oplogg():
+    """Simple passthrough to get the oplog from the database, with optional filtering and pagination."""
+    driver = app.data.driver
+    col = driver.db['oplog']
+    try:
+        parsed = parse_request(resource='oplog', is_blueprint=False, trigger_hooks=False)
+        if 'where' not in parsed:
+            parsed['where'] = {}
+        results, count, skip, limit = execute_parsed_query(collection=get_data_driver(collection_name='oplog'), parsed=parsed)
+
+        return eve_response({'_items': results, '_meta': {'page': parsed.get('page', skip), 'max_results': limit, 'total': count}}, 200)
+
+    except Exception as e:
+        app.logger.exception('Error fetching oplogg')
+
+    return abort(500)
+
+
+@Lungo.route("/obsreg/oplog/aggregate/top", methods=['GET'])
+@require_client_access_token()
+def reverse_get_oplogg_aggregated():
+    driver = app.data.driver
+    col = driver.db['oplog']
+    try:
+        parsed = parse_request(resource='oplog', is_blueprint=False, trigger_hooks=False)
+        if 'where' not in parsed:
+            parsed['where'] = {}
+
+        pipeline = [
+            {"$match": {
+                "u": {"$nin": RATE_LIMITER_WHITELISTED_PERSONS},
+                "o": "GET",
+                "r": {"$regex": "observations"}
+            }
+            },
+            {"$group": {
+                "_id": {
+                    "person_id": {"$ifNull": ["$u", "$ip"]},
+                    "resource": "$r"
+                },
+                "count": {"$sum": 1},
+            }
+            },
+            {"$sort":
+                 {"count": -1}
+             }
+        ]
+
+        if parsed['where'].get('_created', None):
+            pipeline[0]["$match"]["_created"] = parsed['where']['_created']
+        else:
+            pipeline[0]["$match"]["_created"] = {"$gte": datetime.datetime.utcnow() - datetime.timedelta(days=parsed['where'].get('days', 1))}
+
+        if parsed.get('max_results', None):
+            pipeline.append({"$limit": parsed['max_results']})
+        else:
+            pipeline.append({"$limit": 100})
+
+        # Aggregate the oplog to count the number of operations per person_id and resource, and sort the results by count in descending order.
+        aggregated_results = col.aggregate(pipeline)
+        print(pipeline)
+        return eve_response({'_items': list(aggregated_results)})  # , '_meta': {'page': parsed.get('page', skip), 'max_results': limit, 'total': count}}, 200)
+
+    except Exception as e:
+        app.logger.exception('Error fetching aggregated oplogg')
+
+    return abort(500)
+
+
+@Lungo.route("/obsreg/ratelimiter/penalties", methods=['GET'])
+@require_client_access_token()
+def reverse_get_ratelimiter_penalties():
+    driver = app.data.driver
+    col = driver.db['rate_penalties']
+    try:
+        parsed = parse_request(resource='dev', is_blueprint=True, trigger_hooks=False)
+        if 'where' not in parsed:
+            parsed['where'] = {}
+        # results, count, skip, limit = execute_parsed_query(collection=get_data_driver(collection_name='rate_penalties'), parsed=parsed)
+        results = list(col.find(parsed['where'], {'_id': 0}).sort('_created', -1).limit(parsed.get('max_results', 100)))
+
+        return eve_response({'_items': results}) #, '_meta': {'page': parsed.get('page', skip), 'max_results': limit, 'total': count}}, 200)
+
+    except Exception as e:
+        app.logger.exception('Error fetching ratelimiter penalties')
+
+    return abort(500)
+
+@Lungo.route("/obsreg/ratelimiter/whitelist", methods=['GET'])
+@require_client_access_token()
+def reverse_get_ratelimiter_whitelist():
+    try:
+        return eve_response({'_items': RATE_LIMITER_WHITELISTED_PERSONS}) #, '_meta': {'page': parsed.get('page', skip), 'max_results': limit, 'total': count}}, 200)
+
+    except Exception as e:
+        app.logger.exception('Error fetching ratelimiter penalties')
 
     return abort(500)
