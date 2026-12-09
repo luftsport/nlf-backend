@@ -55,7 +55,7 @@ def login():
 
     try:
         username = rq['username']
-        password = rq['password']
+        token = rq['password']
         id_token = rq['id_token']
     except:
         # Now it will fail in the next if
@@ -65,7 +65,18 @@ def login():
 
         try:
             public_key = _get_public_key()
-            decoded_token = jwt.decode(password, public_key, issuer=ISSUER, algorithms=['RS256'])
+
+            try:
+                header = jwt.get_unverified_header(token)
+            except jwt.InvalidTokenError as e:
+                raise jwt.exceptions.InvalidTokenError("Malformed JWT header.") from e
+
+            if header.get("typ") != 'code+jwt':
+                raise jwt.exceptions.InvalidTokenError(
+                    f"Invalid token type: expected 'access_code', got '{header.get('typ')}'."
+                )
+
+            decoded_token = jwt.decode(token, public_key, issuer=ISSUER, algorithms=['RS256'])
             token_valid = True
 
             # melwin_id or person_id
