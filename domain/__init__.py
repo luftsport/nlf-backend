@@ -26,9 +26,7 @@ import seilfly_observations
 
 import sportsfly_observations
 
-# import observation_components
-# import observation_comments
-# Files - just a test collection
+# Files
 import files
 import tags
 
@@ -165,8 +163,8 @@ DOMAIN = {
 
     # Common
     "files": files.definition,
-    "agg_duplicate_files": files.agg_duplicate_files,
-    "agg_orphan_files": files.agg_orphan_files,
+    # "agg_duplicate_files": files.agg_duplicate_files,
+    # "agg_orphan_files": files.agg_orphan_files,
 
     # Tags
     "tags": tags.definition,

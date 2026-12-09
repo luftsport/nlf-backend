@@ -1,10 +1,14 @@
 from ext.auth.acl import has_permission, has_obsreg_file_permission
 from ext.app.eve_helper import eve_abort
-from flask import abort
+from flask import abort, g, current_app as app
 
 
 def before_insert_item(item):
-    item['owner'] = g.id
+    if type(item) is list:
+        for i in item:
+            i['owner'] = g.id
+    else:
+        item['owner'] = g.id
 
 
 def after_fetched_item(response):
